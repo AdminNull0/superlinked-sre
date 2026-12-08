@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SuperSRE icon">
+  <title>SuperSRE</title>
+  <style>
+    .bg { fill: #0D1117; }
+    .ring { stroke: #30363D; }
+    @media (prefers-color-scheme: light) {
+      .bg { fill: #161B22; }
+      .ring { stroke: #3B434E; }
+    }
+  </style>
+  <rect class="bg" x="3" y="3" width="58" height="58" rx="12" />
+  <rect class="ring" x="3" y="3" width="58" height="58" rx="12" fill="none" stroke-width="1.75" />
+  <line x1="32" y1="15" x2="18" y2="43" stroke="#06B6D4" stroke-width="3" stroke-linecap="round" />
+  <line x1="32" y1="15" x2="46" y2="43" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" />
+  <line x1="18" y1="43" x2="46" y2="43" stroke="#06B6D4" stroke-width="3" stroke-linecap="round" />
+  <circle cx="32" cy="15" r="5" fill="#F59E0B" />
+  <circle cx="18" cy="43" r="5" fill="#06B6D4" />
+  <circle cx="46" cy="43" r="5" fill="#06B6D4" />
+  <circle cx="32" cy="33" r="2.5" fill="#F0F6FC" />
+</svg>
