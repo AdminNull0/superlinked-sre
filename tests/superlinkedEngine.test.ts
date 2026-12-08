@@ -13,6 +13,8 @@ import {
   embedTextSpace,
   rankIncidentsMultiSpace,
 } from '../src/core/superlinkedEngine';
+import { extractSreEntitiesLocal, validateUpstreamSieUrl } from '../src/core/sieAdapter';
+import worker from '../worker/index';
 
 const SAMPLE_INCIDENTS: LiveIncident[] = [
   {
@@ -135,4 +137,45 @@ describe('Superlinked Multi-Space Vector Engine', () => {
     },
     15_000,
   );
+});
+
+describe('Superlinked Inference Engine (SIE) Protocol Adapter', () => {
+  it('extracts SRE entities (error codes, subsystems, versions, failure modes) cleanly', () => {
+    const entities = extractSreEntitiesLocal(
+      'WebSocket Isolate memory leak and OOM crash in workerd v1.2025.0 returning ERR_WORKER_RESET',
+    );
+    const labels = new Set(entities.map((e) => e.label));
+    expect(labels.has('failure_mode')).toBe(true);
+    expect(labels.has('subsystem')).toBe(true);
+    expect(labels.has('error_code')).toBe(true);
+    expect(labels.has('runtime_version')).toBe(true);
+  });
+
+  it('blocks private IP / SSRF metadata targets on validateUpstreamSieUrl', () => {
+    expect(() => validateUpstreamSieUrl('http://sie.example.com')).toThrow();
+    expect(() => validateUpstreamSieUrl('https://169.254.169.254/latest')).toThrow();
+    expect(() => validateUpstreamSieUrl('https://10.0.0.5')).toThrow();
+    expect(validateUpstreamSieUrl('https://sie.internal.example.com').hostname).toBe('sie.internal.example.com');
+  });
+
+  it('serves POST /api/sie/extract cleanly via Worker handler', async () => {
+    const dummyEnv = {
+      ASSETS: { fetch: async () => new Response('ok', { status: 200 }) } as unknown as Fetcher,
+      NULL_AI_GATEWAY: { fetch: async () => new Response('{}', { status: 200 }) } as unknown as Fetcher,
+    };
+    const res = await worker.fetch(
+      new Request('https://supersre.admin-null0.workers.dev/api/sie/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: 'DurableObject WebSocket deadlock and memory leak crash v2.1.0',
+        }),
+      }),
+      dummyEnv,
+    );
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { sieRuntimeMode: string; entities: Array<{ label: string }> };
+    expect(json.sieRuntimeMode).toBe('edge-sie-compatible');
+    expect(json.entities.length).toBeGreaterThanOrEqual(3);
+  });
 });

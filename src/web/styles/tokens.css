@@ -816,9 +816,12 @@ select {
   background-color: var(--surface-code);
   border: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1.5;
+  font-size: 0.74rem;
+  line-height: 1.48;
   color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
   overflow-x: auto;
   max-block-size: 360px;
 }

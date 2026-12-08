@@ -62,60 +62,27 @@ interface HealthApiResponse {
   aiGatewayConfigured: boolean;
 }
 
-const PYTHON_SCHEMA_CODE = `"""SuperSRE — Official Python Superlinked Schema Companion"""
-from datetime import timedelta
-import superlinked.framework as sl
+const SIE_PYTHON_CLIENT_CODE = `"""SuperSRE — Official Superlinked Inference Engine (SIE) Agent Client"""
+from sie_sdk import SIEClient
+from sie_sdk.types import Item
 
-class IncidentSchema(sl.Schema):
-    id: sl.IdField
-    issue_number: sl.Integer
-    repo: sl.String
-    title: sl.String
-    body_snippet: sl.String
-    labels_text: sl.String
-    severity_score: sl.Float
-    updated_at: sl.Timestamp
+client = SIEClient("http://localhost:8080")
 
-incident = IncidentSchema()
+# 1. Encode incident telemetry into dense multi-vector representations
+emb = client.encode("sentence-transformers/all-MiniLM-L6-v2", Item(text=issue_text))
 
-text_space = sl.TextSimilaritySpace(
-    text=[incident.title, incident.labels_text, incident.body_snippet],
-    model="sentence-transformers/all-mpnet-base-v2",
-)
-recency_space = sl.RecencySpace(
-    timestamp=incident.updated_at,
-    period_time_list=[
-        sl.PeriodTime(timedelta(days=7), weight=1.0),
-        sl.PeriodTime(timedelta(days=30), weight=0.45),
-    ],
-    negative_filter=-0.25,
-)
-severity_space = sl.NumberSpace(
-    number=incident.severity_score,
-    min_value=0.0,
-    max_value=1.0,
-    mode=sl.Mode.MAXIMUM,
+# 2. Rerank candidate incidents via cross-encoder scoring
+scores = client.score(
+    model="cross-encoder/ms-marco-MiniLM-L-6-v2",
+    query=Item(text=sre_query),
+    items=[Item(text=doc) for doc in candidate_docs],
 )
 
-incident_index = sl.Index(
-    spaces=[text_space, recency_space, severity_space],
-    fields=[incident.repo, incident.issue_number, incident.title],
-)
-
-incident_triage_query = (
-    sl.Query(
-        incident_index,
-        weights={
-            text_space: sl.Param("text_weight", default=0.55),
-            recency_space: sl.Param("recency_weight", default=0.25),
-            severity_space: sl.Param("severity_weight", default=0.20),
-        },
-    )
-    .find(incident)
-    .similar(text_space.text, sl.Param("query_text"))
-    .filter(incident.repo == sl.Param("target_repo"))
-    .limit(sl.Param("limit", default=12))
-    .select_all()
+# 3. Extract structured SRE entities (errors, subsystems, versions, failure modes)
+entities = client.extract(
+    model="urchade/gliner_multi-v2.1",
+    item=Item(text=issue_text),
+    labels=["error_code", "subsystem", "runtime_version", "failure_mode"],
 )`;
 
 const CURATED_REPOS = ['cloudflare/workerd', 'facebook/react', 'solana-labs/solana'];
@@ -124,7 +91,7 @@ const VIEW_LABELS: Record<ViewId, string> = {
   overview: 'Overview',
   desk: 'Multi-Space Query Desk',
   corpus: 'Live Issue Corpus',
-  schema: 'Superlinked Schema & Code',
+  schema: 'SIE Protocol & Schema',
 };
 
 function severityBadgeClass(sev: string): string {
@@ -166,6 +133,14 @@ export function App() {
   const [searchResult, setSearchResult] = useState<MultiSpaceSearchResponse | null>(null);
   const [aiTriage, setAiTriage] = useState<AiTriageResponse | null>(null);
   const [healthData, setHealthData] = useState<HealthApiResponse | null>(null);
+  const [sieExtract, setSieExtract] = useState<{
+    sieRuntimeMode: string;
+    endpoint: string;
+    model: string;
+    entities: Array<{ text: string; label: string; score: number }>;
+    incidentNumber?: number;
+  } | null>(null);
+  const [extractingSie, setExtractingSie] = useState(false);
 
   const [corpusFilter, setCorpusFilter] = useState<CorpusFilter>('all');
   const [corpusSearch, setCorpusSearch] = useState('');
@@ -282,6 +257,35 @@ export function App() {
     }
   }, [repo]);
 
+  const runSieExtract = useCallback(
+    async (targetIssue?: number) => {
+      setExtractingSie(true);
+      try {
+        const res = await fetch('/api/sie/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            repo,
+            ...(targetIssue ? { issueNumber: targetIssue } : {}),
+          }),
+        });
+        const json = (await res.json()) as {
+          sieRuntimeMode: string;
+          endpoint: string;
+          model: string;
+          entities: Array<{ text: string; label: string; score: number }>;
+          incidentNumber?: number;
+        };
+        if (res.ok) setSieExtract(json);
+      } catch {
+        // ignore extract probe errors
+      } finally {
+        setExtractingSie(false);
+      }
+    },
+    [repo],
+  );
+
   useEffect(() => {
     void loadCorpus('cloudflare/workerd');
   }, [loadCorpus]);
@@ -344,7 +348,7 @@ export function App() {
       },
       {
         id: 'nav-schema',
-        label: 'View Superlinked Schema & Code',
+        label: 'View SIE Protocol & Schema',
         hint: 'View 4',
         onSelect: () => setActiveView('schema'),
       },
@@ -432,7 +436,7 @@ export function App() {
             onClick={() => setActiveView('schema')}
           >
             <Code2 size={16} aria-hidden="true" />
-            <span>Superlinked Schema & Code</span>
+            <span>SIE Protocol &amp; Schema</span>
           </button>
         </nav>
 
@@ -1143,34 +1147,68 @@ export function App() {
 
           {activeView === 'schema' && (
             <div className="grid-2">
-              <section className="panel" aria-label="Python Superlinked Schema Companion">
+              <section className="panel" aria-label="Superlinked SIE Agent Client">
                 <div className="panel-header">
                   <h1 className="panel-title">
                     <Code2 size={17} aria-hidden="true" />
-                    <span>superlinked_schema/incident_index.py</span>
+                    <span>sie_agent/sre_sie_client.py (sie-sdk)</span>
                   </h1>
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => void handleCopy('py-schema', PYTHON_SCHEMA_CODE)}
+                    onClick={() => void handleCopy('py-schema', SIE_PYTHON_CLIENT_CODE)}
                   >
                     <Copy size={14} aria-hidden="true" />
-                    <span>{copiedId === 'py-schema' ? 'Copied' : 'Copy Python Schema'}</span>
+                    <span>{copiedId === 'py-schema' ? 'Copied' : 'Copy SIE Client'}</span>
                   </button>
                 </div>
-                <pre className="code-block">{PYTHON_SCHEMA_CODE}</pre>
+                <pre className="code-block">{SIE_PYTHON_CLIENT_CODE}</pre>
               </section>
 
               <section className="panel" aria-label="REST API and Health Telemetry">
                 <div className="panel-header">
-                  <h2 className="panel-title">Edge Worker REST API Contracts</h2>
-                  <button type="button" className="btn btn-cyan" onClick={() => void runHealthProbe()}>
-                    Probe /api/health
-                  </button>
+                  <h2 className="panel-title">SIE Edge &amp; Worker Contracts</h2>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => void runSieExtract(topMatch?.incident.number)}
+                      disabled={extractingSie}
+                    >
+                      {extractingSie ? 'Extracting…' : 'Run SIE Extract'}
+                    </button>
+                    <button type="button" className="btn btn-cyan" onClick={() => void runHealthProbe()}>
+                      Probe /api/health
+                    </button>
+                  </div>
                 </div>
 
+                {sieExtract && (
+                  <div className="subcard">
+                    <div className="panel-header">
+                      <strong style={{ fontSize: '0.84rem', color: 'var(--accent-amber)' }}>
+                        POST /api/sie/extract (#{sieExtract.incidentNumber ?? 'top'})
+                      </strong>
+                      <span className="badge badge-medium">{sieExtract.sieRuntimeMode}</span>
+                    </div>
+                    <div className="cited-issues" style={{ marginBlockStart: '6px' }}>
+                      {sieExtract.entities.length > 0 ? (
+                        sieExtract.entities.map((ent, idx) => (
+                          <span key={`${ent.label}-${idx}`} className="cited-chip">
+                            {ent.label}: {ent.text}
+                          </span>
+                        ))
+                      ) : (
+                        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                          No structured error tokens extracted on this issue.
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 <div className="subcard">
-                  <strong style={{ fontSize: '0.84rem' }}>POST /api/search/multi-space</strong>
+                  <strong style={{ fontSize: '0.84rem' }}>POST /api/search/multi-space (/v1/score)</strong>
                   <pre className="code-block">
                     {JSON.stringify(
                       {
@@ -1180,24 +1218,6 @@ export function App() {
                         recencyWeight,
                         severityWeight,
                         limit: 12,
-                      },
-                      null,
-                      2,
-                    )}
-                  </pre>
-                </div>
-
-                <div className="subcard">
-                  <strong style={{ fontSize: '0.84rem' }}>POST /api/ai/sre-triage (Null AI Gateway · code)</strong>
-                  <pre className="code-block">
-                    {JSON.stringify(
-                      {
-                        query,
-                        repo,
-                        textWeight,
-                        recencyWeight,
-                        severityWeight,
-                        focusIssueNumber: topMatch?.incident.number ?? 1,
                       },
                       null,
                       2,

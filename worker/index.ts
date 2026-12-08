@@ -10,6 +10,12 @@ import {
   TEXT_VECTOR_DIM,
   rankIncidentsMultiSpace,
 } from '../src/core/superlinkedEngine';
+import {
+  SIE_EXTRACT_LABELS,
+  extractEntitiesFromIncident,
+  extractSreEntitiesLocal,
+  validateUpstreamSieUrl,
+} from '../src/core/sieAdapter';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -17,9 +23,21 @@ export interface Env {
   GATEWAY_TOKEN?: string;
   GITHUB_TOKEN?: string;
   PUBLIC_APP_URL?: string;
+  SIE_BASE_URL?: string;
 }
 
 const REPO_REGEX = /^[a-zA-Z0-9_.-]{1,64}\/[a-zA-Z0-9_.-]{1,100}$/;
+
+const SieExtractSchema = z
+  .object({
+    repo: z.string().trim().regex(REPO_REGEX).optional(),
+    issueNumber: z.number().int().positive().optional(),
+    text: z.string().trim().min(3).max(4000).optional(),
+  })
+  .strict()
+  .refine((d) => Boolean(d.repo) || Boolean(d.text), {
+    message: 'Provide either repo (+ optional issueNumber) or text for SIE entity extraction.',
+  });
 
 const MultiSpaceSearchSchema = z
   .object({
@@ -188,7 +206,91 @@ export default {
             upstreamLatencyMs: feed.trace.latencyMs,
             rateLimitRemaining: feed.trace.rateLimitRemaining,
             cached: feed.trace.cached,
+            sieRuntimeMode: env.SIE_BASE_URL ? 'upstream-sie-cluster' : 'edge-sie-compatible',
+            siePrimitives: ['/v1/encode/:model', '/v1/score/:model', '/v1/extract/:model'],
             aiGatewayConfigured: Boolean(env.GATEWAY_TOKEN && env.GATEWAY_TOKEN.trim().length > 0),
+          },
+          200,
+          secHeaders,
+        );
+      }
+
+      if (url.pathname === '/api/sie/extract' && request.method === 'POST') {
+        const rawBody = await request.json().catch(() => null);
+        const parsed = SieExtractSchema.safeParse(rawBody);
+        if (!parsed.success) {
+          return jsonResponse(
+            {
+              error: 'INVALID_PAYLOAD',
+              message: 'Invalid SIE extraction request payload',
+              issues: parsed.error.issues,
+            },
+            400,
+            secHeaders,
+          );
+        }
+
+        let targetText = parsed.data.text ?? '';
+        let incidentNumber = parsed.data.issueNumber;
+        if (!targetText && parsed.data.repo) {
+          const feed = await getLiveFeed(parsed.data.repo, env);
+          const match = parsed.data.issueNumber
+            ? feed.incidents.find((i) => i.number === parsed.data.issueNumber)
+            : feed.incidents[0];
+          if (!match) {
+            return jsonResponse(
+              { error: 'ISSUE_NOT_FOUND', message: `No matching live issue in ${parsed.data.repo}` },
+              404,
+              secHeaders,
+            );
+          }
+          incidentNumber = match.number;
+          if (!env.SIE_BASE_URL) {
+            return jsonResponse(extractEntitiesFromIncident(match), 200, secHeaders);
+          }
+          targetText = `${match.title}\n${match.labels.join(' ')}\n${match.bodySnippet}`;
+        }
+
+        if (env.SIE_BASE_URL) {
+          const base = validateUpstreamSieUrl(env.SIE_BASE_URL);
+          const upstreamRes = await fetch(
+            new URL('/v1/extract/urchade/gliner_multi-v2.1', base).toString(),
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ text: targetText, labels: SIE_EXTRACT_LABELS }),
+            },
+          );
+          if (!upstreamRes.ok) {
+            return jsonResponse(
+              { error: 'SIE_UPSTREAM_ERROR', message: `SIE cluster returned ${upstreamRes.status}` },
+              502,
+              secHeaders,
+            );
+          }
+          const sieJson = (await upstreamRes.json()) as { entities?: unknown[] };
+          return jsonResponse(
+            {
+              sieRuntimeMode: 'upstream-sie-cluster',
+              endpoint: '/v1/extract/urchade/gliner_multi-v2.1',
+              model: 'urchade/gliner_multi-v2.1',
+              labels: SIE_EXTRACT_LABELS,
+              entities: sieJson.entities ?? [],
+              incidentNumber,
+            },
+            200,
+            secHeaders,
+          );
+        }
+
+        return jsonResponse(
+          {
+            sieRuntimeMode: 'edge-sie-compatible',
+            endpoint: '/v1/extract/urchade/gliner_multi-v2.1',
+            model: 'urchade/gliner_multi-v2.1 (edge-deterministic)',
+            labels: SIE_EXTRACT_LABELS,
+            entities: extractSreEntitiesLocal(targetText),
+            incidentNumber,
           },
           200,
           secHeaders,

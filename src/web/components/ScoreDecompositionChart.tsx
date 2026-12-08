@@ -5,9 +5,9 @@ interface Props {
 }
 
 export function ScoreDecompositionChart({ items }: Props) {
-  const top = items.slice(0, 6);
-  const rowHeight = 36;
-  const height = Math.max(80, top.length * rowHeight + 16);
+  const top = items.slice(0, 4);
+  const rowHeight = 28;
+  const height = Math.max(72, top.length * rowHeight + 10);
   const labelWidth = 104;
   const barAreaWidth = 420;
   const scoreWidth = 62;
