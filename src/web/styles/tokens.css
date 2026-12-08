@@ -4,13 +4,13 @@
 :root {
   color-scheme: dark;
 
-  /* Tier 1: Primitives (Carbon Steel, Signal Amber, Electric Cyan) */
-  --p-steel-950: oklch(0.145 0.012 248); /* ~ #0D1117 */
-  --p-steel-900: oklch(0.175 0.014 248); /* ~ #131820 */
-  --p-steel-850: oklch(0.205 0.015 248); /* ~ #161B22 */
-  --p-steel-800: oklch(0.245 0.016 248); /* ~ #1F2630 */
-  --p-steel-700: oklch(0.325 0.018 248); /* ~ #30363D */
-  --p-steel-600: oklch(0.415 0.02 248);
+  /* Tier 1: Primitives (HydraDB / Oxide Obsidian) */
+  --p-steel-950: oklch(0.082 0.008 248);
+  --p-steel-900: oklch(0.112 0.010 248);
+  --p-steel-850: oklch(0.142 0.012 248);
+  --p-steel-800: oklch(0.180 0.014 248);
+  --p-steel-700: oklch(0.255 0.016 248);
+  --p-steel-600: oklch(0.355 0.018 248);
 
   --p-slate-400: oklch(0.695 0.015 248);
   --p-slate-200: oklch(0.875 0.01 248);
@@ -68,9 +68,9 @@
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius-card: 10px;
-  --radius-sub: 6px;
-  --radius-pill: 4px;
+  --radius-card: 3px;
+  --radius-sub: 2px;
+  --radius-pill: 2px;
   --header-offset: 72px;
   --focus-ring: 2px solid var(--accent-cyan);
 }
@@ -111,10 +111,8 @@ body {
   margin: 0;
   min-block-size: 100dvh;
   background-color: var(--surface-canvas);
-  background-image:
-    linear-gradient(180deg, oklch(1 0 0 / 0.022) 1px, transparent 1px),
-    linear-gradient(90deg, oklch(1 0 0 / 0.022) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-image: linear-gradient(90deg, oklch(1 0 0 / 0.032) 1px, transparent 1px);
+  background-size: 25% 100%;
 }
 
 :focus-visible {
@@ -532,20 +530,97 @@ select {
   gap: 6px;
 }
 
+.editorial-lead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--border-subtle);
+}
+
+.editorial-thesis {
+  margin: 0;
+  max-inline-size: 68ch;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.editorial-thesis-muted {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.seg-group {
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-rail);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sub);
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding-block: 4px;
+  padding-inline: 8px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.seg-btn[aria-pressed='true'] {
+  background: var(--surface-subcard);
+  color: var(--text-primary);
+}
+
+@keyframes siePulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+.sie-live-dot {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 999px;
+  background: var(--accent-cyan);
+  display: inline-block;
+  animation: siePulse 2.2s ease-in-out infinite;
+}
+
+/* HydraDB Hairline-Topped Architecture Strip */
 .pipeline-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  border-block-start: 1px solid var(--border-subtle);
+  padding-block-start: 14px;
+  gap: 18px;
 }
 
 .pipeline-step {
-  background-color: var(--surface-subcard);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sub);
-  padding: 12px;
+  background-color: transparent;
+  border: none;
+  border-inline-end: 1px dashed oklch(1 0 0 / 0.10);
+  border-radius: 0;
+  padding-block: 2px;
+  padding-inline-start: 0;
+  padding-inline-end: 14px;
   display: flex;
   flex-direction: column;
   gap: 5px;
+}
+
+.pipeline-step:last-child {
+  border-inline-end: none;
+  padding-inline-end: 0;
 }
 
 .pipeline-tag {
@@ -553,6 +628,9 @@ select {
   font-size: 0.7rem;
   color: var(--accent-cyan);
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* AI Triage Brief */
@@ -1020,7 +1098,12 @@ select {
 
 @media (prefers-reduced-motion: reduce) {
   .nav-item,
-  .btn {
+  .btn,
+  .seg-btn {
     transition: none;
+  }
+  .sie-live-dot {
+    animation: none;
+    opacity: 1;
   }
 }

@@ -145,6 +145,7 @@ export function App() {
   const [corpusFilter, setCorpusFilter] = useState<CorpusFilter>('all');
   const [corpusSearch, setCorpusSearch] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [triageViewMode, setTriageViewMode] = useState<'operator' | 'agent'>('operator');
 
   const loadCorpus = useCallback(
     async (targetRepo: string, forceRefresh = false) => {
@@ -511,6 +512,18 @@ export function App() {
 
           {activeView === 'overview' && (
             <>
+              <div className="editorial-lead">
+                <p className="editorial-thesis">
+                  Multi-space SIE retrieval re-ranks live production regressions{' '}
+                  <span className="editorial-thesis-muted">
+                    across semantic text, exponential recency, and severity velocity without re-indexing.
+                  </span>
+                </p>
+                <span className="mono" style={{ fontSize: '0.7rem', color: 'var(--accent-cyan)' }}>
+                  [SIE ARCHITECTURE · {repo.toUpperCase()}]
+                </span>
+              </div>
+
               <section className="kpi-strip" aria-label="Live SRE Telemetry KPIs">
                 <div className="kpi-cell">
                   <span className="kpi-label">Indexed Live Incidents</span>
@@ -551,18 +564,56 @@ export function App() {
                       <Terminal size={17} aria-hidden="true" />
                       <span>Null AI SRE Triage Brief</span>
                     </h1>
-                    <button
-                      type="button"
-                      className="btn btn-cyan"
-                      onClick={() => void runAiScreen()}
-                      disabled={aiLoading || rankedItems.length === 0}
-                    >
-                      <Sparkles size={14} aria-hidden="true" />
-                      <span>{aiLoading ? 'Running Code Route…' : 'Run AI Screen'}</span>
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div className="seg-group" role="group" aria-label="View mode selector">
+                        <button
+                          type="button"
+                          className="seg-btn"
+                          aria-pressed={triageViewMode === 'operator'}
+                          onClick={() => setTriageViewMode('operator')}
+                        >
+                          Operator
+                        </button>
+                        <button
+                          type="button"
+                          className="seg-btn"
+                          aria-pressed={triageViewMode === 'agent'}
+                          onClick={() => setTriageViewMode('agent')}
+                        >
+                          Agent JSON
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-cyan"
+                        onClick={() => void runAiScreen()}
+                        disabled={aiLoading || rankedItems.length === 0}
+                      >
+                        <Sparkles size={14} aria-hidden="true" />
+                        <span>{aiLoading ? 'Running Code Route…' : 'Run AI Screen'}</span>
+                      </button>
+                    </div>
                   </div>
 
-                  {aiTriage ? (
+                  {triageViewMode === 'agent' ? (
+                    <pre className="code-block" style={{ maxBlockSize: '215px' }}>
+                      {JSON.stringify(
+                        aiTriage ?? {
+                          sieRuntimeMode: 'edge-sie-compatible',
+                          repo,
+                          query,
+                          weights: activeWeights,
+                          topEvidence: rankedItems.slice(0, 3).map((r) => ({
+                            issue: `#${r.incident.number}`,
+                            score: r.compositeScore,
+                            severity: r.incident.severity,
+                          })),
+                        },
+                        null,
+                        2,
+                      )}
+                    </pre>
+                  ) : aiTriage ? (
                     <div className="ai-triage-box">
                       <div className="panel-header">
                         <span className="badge badge-medium">
@@ -686,21 +737,21 @@ export function App() {
                 </div>
                 <div className="pipeline-row">
                   <div className="pipeline-step">
-                    <span className="pipeline-tag">STAGE 1 · INGEST</span>
+                    <span className="pipeline-tag"><span className="sie-live-dot" aria-hidden="true" />01 · INGEST</span>
                     <strong style={{ fontSize: '0.88rem' }}>Live GitHub Corpus Client</strong>
                     <span style={{ fontSize: '0.79rem', color: 'var(--text-secondary)' }}>
                       Allowlisted <span className="mono">api.github.com</span> fetch filters PRs and extracts severity, labels, and reaction velocity.
                     </span>
                   </div>
                   <div className="pipeline-step">
-                    <span className="pipeline-tag">STAGE 2 · VECTOR FUSION</span>
+                    <span className="pipeline-tag"><span className="sie-live-dot" aria-hidden="true" />02 · SIE FUSION</span>
                     <strong style={{ fontSize: '0.88rem' }}>Multi-Space Cosine Ranker</strong>
                     <span style={{ fontSize: '0.79rem', color: 'var(--text-secondary)' }}>
                       Decomposes text similarity, exponential recency decay, and severity score into transparent 0–100 contributions.
                     </span>
                   </div>
                   <div className="pipeline-step">
-                    <span className="pipeline-tag">STAGE 3 · SYNTHESIS</span>
+                    <span className="pipeline-tag"><span className="sie-live-dot" aria-hidden="true" />03 · SYNTHESIS</span>
                     <strong style={{ fontSize: '0.88rem' }}>Null AI Code Triage</strong>
                     <span style={{ fontSize: '0.79rem', color: 'var(--text-secondary)' }}>
                       Dispatches top retrieved evidence via Cloudflare Service Binding (<span className="mono">route: &quot;code&quot;</span>) fail-closed.
